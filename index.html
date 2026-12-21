@@ -192,7 +192,7 @@
           }
 
           // Initialize the SDK once, and wait for it before authentication.
-          await window.Pi.init({ version: "2.0", sandbox: false });
+           window.Pi.init({ version: "2.0", sandbox: false });
 
           statusEl.textContent = "Authenticating...";
           authResult = await window.Pi.authenticate(
