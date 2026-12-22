@@ -1,0 +1,406 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b1020">
+  <title>Code Sya9a - Pi Payment Support</title>
+
+  <script src="https://sdk.minepi.com/pi-sdk.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, sans-serif;
+      background: #0b1020;
+      color: white;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 430px;
+      background: #151e35;
+      border: 1px solid #293653;
+      border-radius: 20px;
+      padding: 25px;
+      text-align: center;
+      box-shadow: 0 15px 40px #0005;
+    }
+
+    h1 { color: #f5bd36; margin-top: 0; }
+
+    .user {
+      background: #202d49;
+      border-radius: 12px;
+      padding: 15px;
+      margin: 20px 0;
+    }
+
+    #avatar {
+      width: 48px;
+      height: 48px;
+      margin: auto auto 10px;
+      border-radius: 50%;
+      background: #f5bd36;
+      color: #111;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 22px;
+      font-weight: bold;
+    }
+
+    #status {
+      font-size: 13px;
+      color: #f5bd36;
+      overflow-wrap: anywhere;
+      margin: 15px 0;
+    }
+
+    button {
+      width: 100%;
+      padding: 15px;
+      border: 0;
+      border-radius: 10px;
+      margin-top: 12px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      background: #f5bd36;
+      color: #111;
+    }
+
+    button:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+
+    .secondary {
+      background: #263b62;
+      color: white;
+    }
+
+    .small {
+      font-size: 12px;
+      color: #aab6ce;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <h1>Code Sya9a</h1>
+    <p>Pi Network Payment Support</p>
+
+    <div class="user">
+      <div id="avatar">?</div>
+      <div>Pi Username: <strong id="username">Guest</strong></div>
+    </div>
+
+    <p id="status">Connecting to Pi Network...</p>
+
+    <button id="payBtn" disabled>
+      Support Developer - 1 Pi
+    </button>
+
+    <button id="claimBtn" class="secondary" disabled>
+      Claim 0.1 Test-Pi
+    </button>
+
+    <p class="small">
+      Make sure you open this application inside Pi Browser.
+    </p>
+  </main>
+
+  <script>
+    (() => {
+      const statusEl = document.getElementById("status");
+      const userEl = document.getElementById("username");
+      const avatarEl = document.getElementById("avatar");
+      const payBtn = document.getElementById("payBtn");
+      const claimBtn = document.getElementById("claimBtn");
+
+      let authResult = null;
+      let authenticatedUser = null;
+      let busy = false;
+
+      function setStatus(message) {
+        statusEl.textContent = message;
+      }
+
+      async function postJson(url, body) {
+        const response = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify(body)
+        });
+
+        let data = {};
+        try {
+          data = await response.json();
+        } catch (_) {}
+
+        return {
+          ok: response.ok,
+          data
+        };
+      }
+
+      async function initPay() {
+        try {
+          setStatus("Checking Pi SDK...");
+
+          if (!window.Pi ||
+              typeof window.Pi.init !== "function") {
+            throw new Error(
+              "Pi SDK not detected. Open this app in Pi Browser."
+            );
+          }
+
+          setStatus("Initializing Pi SDK...");
+
+          await window.Pi.init({
+            version: "2.0",
+            sandbox: false
+          });
+
+          console.log("Pi SDK initialized:", window.Pi);
+
+          setStatus("Pi SDK initialized. Starting authentication...");
+
+          if (typeof window.Pi.authenticate !== "function") {
+            throw new Error("Pi.authenticate is not available.");
+          }
+
+          console.log("Calling Pi.authenticate...");
+
+          const authPromise = window.Pi.authenticate(
+            ["username", "payments"],
+            (incompletePayment) => {
+              console.warn(
+                "Incomplete Pi payment:",
+                incompletePayment
+              );
+            }
+          );
+
+          // Show a diagnostic message if authentication takes too long.
+          const timeoutPromise = new Promise((_, reject) => {
+            setTimeout(() => {
+              reject(new Error(
+                "Authentication timeout: Pi did not respond. Check Pi Browser and Developer Portal app settings."
+              ));
+            }, 20000);
+          });
+
+          authResult = await Promise.race([
+            authPromise,
+            timeoutPromise
+          ]);
+
+          if (!authResult ||
+              !authResult.user ||
+              !authResult.user.username) {
+            throw new Error(
+              "Pi authentication returned no user."
+            );
+          }
+
+          authenticatedUser = authResult.user;
+
+          const username = authenticatedUser.username;
+
+          userEl.textContent = username;
+          avatarEl.textContent =
+            username.charAt(0).toUpperCase();
+
+          setStatus("Ready - Connected to Pi Network");
+
+          payBtn.disabled = false;
+          claimBtn.disabled = false;
+
+          console.log("Pi authentication successful:", username);
+
+        } catch (error) {
+          console.error(
+            "Pi initialization/authentication error:",
+            error
+          );
+
+          setStatus(
+            "ERROR: " + (error.message || "Authentication failed")
+          );
+
+          payBtn.disabled = true;
+          claimBtn.disabled = true;
+        }
+      }
+
+      payBtn.addEventListener("click", () => {
+        if (!authResult || busy) return;
+
+        busy = true;
+        payBtn.disabled = true;
+        setStatus("Creating payment...");
+
+        try {
+          window.Pi.createPayment(
+            {
+              amount: 1,
+              memo: "Support Developer",
+              metadata: {
+                kind: "support"
+              }
+            },
+            {
+              onReadyForServerApproval: async (paymentId) => {
+                setStatus("Approving payment...");
+
+                try {
+                  const result = await postJson(
+                    "/api/payments/approve",
+                    {
+                      paymentId,
+                      accessToken: authResult.accessToken
+                    }
+                  );
+
+                  if (!result.ok) {
+                    throw new Error(
+                      result.data.error || "Approval failed"
+                    );
+                  }
+
+                  setStatus("Payment approved");
+
+                } catch (error) {
+                  console.error("Approval error:", error);
+                  setStatus("Approve failed: " + error.message);
+                }
+              },
+
+              onReadyForServerCompletion: async (paymentId, txid) => {
+                setStatus("Completing payment...");
+
+                try {
+                  const result = await postJson(
+                    "/api/payments/complete",
+                    {
+                      paymentId,
+                      txid,
+                      accessToken: authResult.accessToken
+                    }
+                  );
+
+                  if (!result.ok) {
+                    throw new Error(
+                      result.data.error || "Completion failed"
+                    );
+                  }
+
+                  setStatus("Done! Thank you.");
+
+                } catch (error) {
+                  console.error("Completion error:", error);
+                  setStatus("Complete failed: " + error.message);
+
+                } finally {
+                  busy = false;
+                  payBtn.disabled = false;
+                }
+              },
+
+              onCancel: () => {
+                setStatus("Payment cancelled");
+                busy = false;
+                payBtn.disabled = false;
+              },
+
+              onError: (error) => {
+                console.error("Pi payment error:", error);
+
+                setStatus(
+                  "Payment error: " +
+                  (error.message || String(error))
+                );
+
+                busy = false;
+                payBtn.disabled = false;
+              }
+            }
+          );
+
+        } catch (error) {
+          console.error("Create payment error:", error);
+
+          setStatus("Failed: " + error.message);
+
+          busy = false;
+          payBtn.disabled = false;
+        }
+      });
+
+      claimBtn.addEventListener("click", async () => {
+        if (!authenticatedUser || busy) return;
+
+        try {
+          busy = true;
+          claimBtn.disabled = true;
+
+          setStatus("Requesting 0.1 Test-Pi...");
+
+          const result = await postJson(
+            "/api/payments/a2u",
+            {
+              uid: authenticatedUser.uid
+            }
+          );
+
+          if (!result.ok || !result.data.success) {
+            throw new Error(
+              result.data.error || "Claim request failed"
+            );
+          }
+
+          const txid = result.data.txid || "";
+
+          setStatus(
+            txid
+              ? "Sent! TXID: " + txid
+              : "Request accepted."
+          );
+
+        } catch (error) {
+          console.error("Claim error:", error);
+          setStatus("Claim failed: " + error.message);
+
+        } finally {
+          busy = false;
+          claimBtn.disabled = false;
+        }
+      });
+
+      if (document.readyState === "loading") {
+        document.addEventListener(
+          "DOMContentLoaded",
+          initPay,
+          { once: true }
+        );
+      } else {
+        initPay();
+      }
+    })();
+  </script>
+</body>
+</html>
