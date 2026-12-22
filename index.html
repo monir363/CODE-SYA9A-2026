@@ -300,7 +300,8 @@
       setStatus("Initializing Pi...");
       messageEl.textContent = "Connecting to Pi Network...";
 
-      await initializePi();
+      await initializePi();console.log("PI SDK:", window.Pi);
+console.log("PI AUTH:", typeof window.Pi.authenticate);
 
       if (typeof window.Pi.authenticate !== "function") {
         throw new Error("Pi authentication is unavailable.");
