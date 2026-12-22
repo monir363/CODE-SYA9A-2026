@@ -300,7 +300,10 @@
       setStatus("Initializing Pi...");
       messageEl.textContent = "Connecting to Pi Network...";
 
-      await initializePi();console.log("PI SDK:", window.Pi);
+      await initializePi();const features = await window.Pi.nativeFeaturesList();
+
+console.log("PI FEATURES:", features);
+console.log("PI SDK VERSION:", window.Pi.version);console.log("PI SDK:", window.Pi);
 console.log("PI AUTH:", typeof window.Pi.authenticate);
 
       if (typeof window.Pi.authenticate !== "function") {
